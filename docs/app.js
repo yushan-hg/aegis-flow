@@ -45,7 +45,8 @@ function derive() {
         pick: stats.reduce((s, v) => s + v.nhatLe, 0) };        // tải lẻ = nhặt lẻ = tổng trừ phần đổi bản (板位數 ≥ 0.65)
 }
 const vitriOr = () => S.vitri || { byMa: {}, byTen: {} };
-const swapRows = () => (D && S.doiBan ? core.buildSwap(D.main, D.hsd, S.doiBan.dict) : []);
+const ngayOf = () => S.data?.ngay;                  // yêu cầu đổi bản riêng trong ngày (sheet 'Đổi bản…' của file dữ liệu)
+const swapRows = () => (D && (S.doiBan || ngayOf()?.count) ? core.buildSwap(D.main, D.hsd, S.doiBan?.dict || {}, ngayOf()) : []);
 // HSD và PCHome tách riêng: dòng HSD của khách Pchome十五庫 chỉ hiện ở PCHome, không hiện ở HSD
 const hsdList = () => {
   if (!D) return [];
@@ -90,12 +91,14 @@ export function importBuffer(buf, name) {
     const ws = wb.Sheets['Data'] ?? wb.Sheets[wb.SheetNames[0]];
     const main = core.parseMain(core.sheetRows(XLSX, ws));
     const hsd = core.parseHsd(XLSX, wb);
-    S.data = { filename: name, loadedAt: Date.now(), main, hsd, dropped: main.dropped };
+    const ngay = core.parseDoiBanNgay(XLSX, wb);
+    S.data = { filename: name, loadedAt: Date.now(), main, hsd, dropped: main.dropped, ngay };
     if (!store.set('data', S.data)) toast(T('save_fail'), { err: true });
     S.hsdXe = S.dataXe = ''; S.q = ''; S.ticks = {}; store.set('ticks', S.ticks);
     derive();
     const d = main.dropped;
-    return T('imported_data', name, main.length, hsd.length) + (d.xe + d.khach + d.neg ? '\n' + T('dropped', d.xe, d.khach, d.neg) : '');
+    return T('imported_data', name, main.length, hsd.length) + (d.xe + d.khach + d.neg ? '\n' + T('dropped', d.xe, d.khach, d.neg) : '')
+      + (ngay.count ? '\n' + T('ngay_loaded', ngay.count, ngay.sheet) : '');
   }
   if (kind === 'vitri') {
     const v = core.parseVitri(core.sheetRows(XLSX, wb.Sheets[wb.SheetNames[0]]));
@@ -131,7 +134,7 @@ const chips = (attr, list, cur) => `<div class="chips">${list.map(([k, l, sm]) =
 const note = s => `<div class="note">${esc(s)}</div>`;
 const empty = (a, b) => `<div class="empty"><b>${esc(a)}</b>${b ? esc(b) : ''}</div>`;
 // Loại bản (換板需求) của khách theo doi_ban_config; khách không có trong danh sách thì '—'
-const loaiBan = khach => { const v = S.doiBan && khach ? core.matchPallet(S.doiBan.dict, khach) : ''; return v && v !== '######' ? v : '—'; };
+const loaiBan = r => { const v = core.resolveSwap(r, S.doiBan?.dict, ngayOf()).text; return v && v !== '######' ? v : '—'; };
 const hsdText = h => String(h || '').split(/[\/+]/).map(s => esc(s.trim())).filter(Boolean).join('<br>') || '—';
 const xeShort = x => x.replace(/^[A-Z]+-/, '');
 const sumLine = (...parts) => `<div class="tot">${parts.map(esc).join(' · ')}</div>`;
@@ -193,10 +196,11 @@ function vHome() {
   const missBox = miss.length ? `<div class="tags">${miss.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : note(T('none'));
   const rows = swapRows();
   bodyFn = () => {
-    if (!S.doiBan) return empty(T('need_swap_cfg'));
+    if (!S.doiBan && !ngayOf()?.count) return empty(T('need_swap_cfg'));
     if (!rows.length) return empty(T('no_swap'));
     return tbl([col('c_khach', 's', r => esc(r.khach), true), col('c_xe', 'm', r => esc(r.xe), true), col('c_ten', 'b', r => esc(r.ten)), col('c_qty', 'n b', r => nf(r.qty)),
-                col('c_swap', 'b a', r => esc(r.swap)), col('c_hsd', 'm', r => hsdText(r.hsd))], rows);
+                col('c_swap', 'b a', r => esc(r.swap) + (r.today ? ' <span class="mark">★</span>' : '')), col('c_hsd', 'm', r => hsdText(r.hsd))], rows)
+      + (rows.some(r => r.today) ? note(T('swap_today_note')) : '');
   };
   const totals = `<div class="kpis big"><div><b>${nf(D.total)}</b><small>${esc(T('k_total'))}</small></div><div class="a"><b>${nf(D.pick)}</b><small>${esc(T('k_pick'))}</small></div></div>`;
   return file + totals + heading(T('gas')) + gas + heading(T('no_deliver'), miss.length ? T('xe_n', miss.length) : '') + missBox
@@ -220,7 +224,7 @@ function wHsd(list) {
     const rows = sel.flatMap(x => x.dons.flatMap(d => d.rows.map(r => ({ ...r, xe: x.xe, khach: r.khach || d.khach }))));
     return sumLine(T('xe_lines', sel.length, rows.length))
       + tbl([col('c_xe', 'm', r => esc(r.xe), true),
-             col('c_khach_lb', 's', r => `<b>${esc(r.khach || '—')}</b><div class="lb">${esc(loaiBan(r.khach))}</div>`, true),
+             col('c_khach_lb', 's', r => `<b>${esc(r.khach || '—')}</b><div class="lb">${esc(loaiBan(r))}</div>`, true),
              col('c_loc', 'm', r => esc(r.loc)),
              col('c_ten', 'b', r => esc(r.ten) + `<div class="cd">${esc(r.ma)}</div>`),   // mã hàng nằm dưới tên hàng cho đỡ rộng
              col('c_hsd', 'm', r => hsdText(r.hsd)), col('c_qty', 'n b', r => nf(r.qty))], rows);
@@ -279,6 +283,7 @@ function vMore() {
   const imported = v?.source === 'import' || o?.source === 'import';
   return heading(T('data_cfg'))
     + '<div class="card">'
+    + li(T('ngay_title'), d?.ngay?.count ? T('ngay_loaded', d.ngay.count, d.ngay.sheet) : T('ngay_none'))
     + li(T('data_today'), d ? `${d.filename} · ${T('lines_n', d.main.length)}${d.dropped && d.dropped.xe + d.dropped.khach + d.dropped.neg ? '\n' + T('dropped', d.dropped.xe, d.dropped.khach, d.dropped.neg) : ''}` : T('not_yet'), '', !d)
     + li(T('vitri'), v ? `${v.filename} · ${Object.keys(v.byMa).length}` : T('not_yet'), v ? src(v) : '')
     + li(T('doiban'), o ? `${o.filename} · ${Object.keys(o.dict).length}` : T('not_yet'), o ? src(o) : '')
@@ -288,7 +293,7 @@ function vMore() {
     + heading(T('theme')) + seg('th', [['', T('theme_auto')], ['dark', T('theme_dark')], ['light', T('theme_light')]], S.theme)
     + heading(T('clear_all'))
     + `<button class="btn wide warn" data-a="clearAll">${esc(sureClear ? T('sure') : T('clear_all_btn'))}</button><div class="note">${esc(T('clear_all_sub'))}</div>`
-    + `<div class="cap">Aegis Flow Mobile · v19 · ${esc(T('offline'))}</div>`;
+    + `<div class="cap">Aegis Flow Mobile · v20 · ${esc(T('offline'))}</div>`;
 }
 
 // ── Sự kiện ─────────────────────────────────────────────────────────────────

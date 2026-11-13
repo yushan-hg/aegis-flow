@@ -94,7 +94,7 @@ function isHsdSheet(rows) {
 
 export function parseHsd(XLSX, wb) {
   const fixed = wb.SheetNames.find(n => ci(n, 'HSD'));
-  const names = fixed ? [fixed] : wb.SheetNames.filter(n => !ci(n, 'Data'));
+  const names = fixed ? [fixed] : wb.SheetNames.filter(n => !ci(n, 'Data') && !NGAY_SHEET.test(n));
   let block = 0;
   const all = [];
   for (const name of names) {
@@ -202,6 +202,78 @@ export function parseDoiBan(rows) {
   return dict;
 }
 
+// ── Yêu cầu đổi bản riêng trong ngày (mail mỗi ngày) ───────────────────────────
+// Người dùng gõ vài dòng vào một sheet tên có 'Đổi bản' / 'DoiBan' / '換板' trong chính file dữ liệu ngày.
+// Mỗi dòng: [khách] [đơn…] [xe] [yêu cầu]. Có đơn → chỉ áp cho đơn đó; có xe (không có đơn) → cả xe; chỉ có khách → khách đó trong ngày.
+export const NGAY_SHEET = /đổi\s*bản|doi[\s_-]*ban|換板/i;
+const NGAY_HEADERS = new Set(['換板客戶', '台北換板客戶', '裝運單號', '換板需求', '送達方小名', 'Khách', 'Đơn', 'Yêu cầu']);
+const XE_RE = /^[A-Za-z]{2,4}-\d{3,4}$/;
+
+/** '1068076、077、078、1068100、101' → ['1068076','1068077','1068078','1068100','1068101'] (số đơn viết tắt lấy đầu từ số đầy đủ liền trước). Không phải danh sách đơn thì trả null. */
+export function expandOrders(cell) {
+  const tok = String(cell).split(/[、,，;；\/\s]+/).filter(Boolean);
+  if (!tok.length || !tok.every(x => /^\d+$/.test(x)) || tok[0].length < 6) return null;
+  const out = []; let prev = '';
+  for (const x of tok) {
+    const full = x.length >= 6 || !prev || x.length >= prev.length ? x : prev.slice(0, prev.length - x.length) + x;
+    out.push(full); prev = full;
+  }
+  return out;
+}
+
+export function parseDoiBanNgay(XLSX, wb) {
+  const out = { byDon: {}, byXe: {}, byKhach: {}, count: 0, sheet: '' };
+  const name = wb.SheetNames.find(n => !ci(n, 'Data') && !ci(n, 'HSD') && NGAY_SHEET.test(n));
+  if (!name) return out;
+  out.sheet = name;
+  const rows = sheetRows(XLSX, wb.Sheets[name]);
+  // Mail có hai bảng đặt cạnh nhau (mỗi bảng bắt đầu bằng ô 換板客戶): chia mỗi dòng thành các khối theo vị trí cột đó
+  const starts = [];
+  for (const row of rows) {
+    (row || []).forEach((v, i) => { if (/換板客戶/.test(t(v)) && !starts.includes(i)) starts.push(i); });
+    if (starts.length) break;
+  }
+  starts.sort((x, y) => x - y);
+  const ranges = starts.length > 1 ? starts.map((st, i) => [i === 0 ? 0 : st, starts[i + 1] ?? Infinity]) : [[0, Infinity]];
+  const defaultReq = ranges.map(() => '');
+  for (const row of rows) ranges.forEach(([from, to], bi) => {
+    const cells = (row || []).slice(from, to === Infinity ? undefined : to).map(t).filter(Boolean);
+    if (!cells.length) return;
+    if (cells.some(c => NGAY_HEADERS.has(c))) {            // dòng tiêu đề; bảng dưới của mail ('換塑膠板 | 裝運單號') cho biết yêu cầu mặc định của các dòng sau
+      if (cells.includes('裝運單號') && cells.some(c => /換塑膠板/.test(c))) defaultReq[bi] = '換塑膠板';
+      return;
+    }
+    let xe = '', dons = [], seenKey = false; const before = [], after = [];
+    for (const c of cells) {
+      const m = c.match(/^([A-Za-z]{2,4}-\d{3,4})\s+(.+)$/);
+      if (m) { xe = m[1]; seenKey = true; after.push(m[2]); continue; }
+      if (XE_RE.test(c)) { xe = c; seenKey = true; continue; }
+      const od = expandOrders(c);
+      if (od) { dons.push(...od); seenKey = true; continue; }
+      (seenKey ? after : before).push(c);
+    }
+    let req, khach = '';
+    if (seenKey) req = after.join(' ') || defaultReq[bi];
+    else if (before.length >= 2) { khach = before[0]; req = before.slice(1).join(' '); }
+    else return;
+    if (!req) return;
+    if (dons.length) for (const d of dons) { out.byDon[d] = req; out.count++; }
+    else if (xe) { out.byXe[xe.toLowerCase()] = req; out.count++; }
+    else { out.byKhach[khach] = req; out.count++; }
+  });
+  return out;
+}
+
+/** Loại bản của một dòng hàng: đơn > xe > khách trong ngày > danh sách mặc định. today = true nếu lấy từ yêu cầu trong ngày; '######' = không có. */
+export function resolveSwap(r, dict, ngay) {
+  if (ngay) {
+    const d = ngay.byDon[r.don]; if (d) return { text: d, today: true };
+    const x = ngay.byXe[String(r.xe).toLowerCase()]; if (x) return { text: x, today: true };
+    for (const [k, v] of Object.entries(ngay.byKhach)) if (t(r.khach) && r.khach.toLowerCase().includes(k.toLowerCase())) return { text: v, today: true };
+  }
+  return { text: matchPallet(dict || {}, r.khach), today: false };
+}
+
 export function matchPallet(dict, khach) {
   if (!t(khach)) return '######';
   for (const [k, v] of Object.entries(dict)) if (khach.toLowerCase().includes(k.toLowerCase())) return v;
@@ -266,7 +338,7 @@ export function detectKind(XLSX, wb) {
 // ── Tab Đổi bản ─────────────────────────────────────────────────────────────
 
 /** Các dòng cần đổi bản (板位數 ≥ 0.65, khách có trong danh sách đổi bản), kèm HSD đối chiếu theo (xe, đơn, mã). */
-export function buildSwap(main, hsd, doiBan) {
+export function buildSwap(main, hsd, doiBan, ngay) {
   const hmap = new Map();
   for (const h of hsd) {
     const k = [h.xe, h.don, h.ma].join('\u0001');
@@ -276,10 +348,10 @@ export function buildSwap(main, hsd, doiBan) {
   for (const r of main) {
     if (r.pallet < PALLET_THRESHOLD) continue;
     if (isPchome(r.khach)) continue;   // Pchome十五庫 chỉ xử lý ở tab PCHome
-    const swap = matchPallet(doiBan, r.khach);
+    const { text: swap, today } = resolveSwap(r, doiBan, ngay);
     if (swap === '######') continue;
     const hs = [...new Set((hmap.get([r.xe, r.don, r.ma].join('\u0001')) || []).filter(Boolean))];
-    rows.push({ ...r, pallet: Math.round(r.pallet * 100) / 100, swap, hsd: hs.join('/') });
+    rows.push({ ...r, pallet: Math.round(r.pallet * 100) / 100, swap, today, hsd: hs.join('/') });
   }
   return rows.sort((a, b) => a.xe.localeCompare(b.xe));
 }
