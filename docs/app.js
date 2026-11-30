@@ -245,7 +245,7 @@ function wPc(items) {
       .sort((a, b) => b.l.qty - a.l.qty || a.it.ten.localeCompare(b.it.ten));
     return tbl([
       col('c_ten', 'b', r => esc(r.it.ten) + (r.it.mismatch ? ` <span class="mark" title="${esc(T('pc_mismatch'))}">⚠</span>` : '') + (r.c.cap ? '' : ' <span class="mark">?</span>')),
-      col('c_qty', 'n b', r => nf(r.l.qty)), col('c_hsd', 'm', r => esc(r.l.code || '—')), col('c_out', 'n b a', r => esc(r.l.out)),
+      col('c_qty', 'n b', r => nf(r.l.qty)), col('c_hsd', 'm', r => esc(r.l.code || '—')), col('c_full', 'n b a', r => (r.l.full > 0 ? nf(r.l.full) : '—')), col('c_loose', 'n b', r => (r.l.loose > 0 ? nf(r.l.loose) : '—')),
     ], rows) + note(T('pc_note'));
   };
   return '';
@@ -298,7 +298,7 @@ function vMore() {
     + heading(T('theme')) + seg('th', [['', T('theme_auto')], ['dark', T('theme_dark')], ['light', T('theme_light')]], S.theme)
     + heading(T('clear_all'))
     + `<button class="btn wide warn" data-a="clearAll">${esc(sureClear ? T('sure') : T('clear_all_btn'))}</button><div class="note">${esc(T('clear_all_sub'))}</div>`
-    + `<div class="cap">Aegis Flow Mobile · v23 · ${esc(T('offline'))}</div>`;
+    + `<div class="cap">Aegis Flow Mobile · v24 · ${esc(T('offline'))}</div>`;
 }
 
 // ── Sự kiện ─────────────────────────────────────────────────────────────────
