@@ -473,6 +473,19 @@ export function excludeHsd(main, hsd) {
 }
 
 /** Thống kê từng xe: nguyên bản, bản đổi (flip), nhặt lẻ = nguyên bản − flip. Sắp theo nhặt lẻ giảm dần. */
+/** Cột 板位數 trống hết (file xuất thiếu) → ước tính 板位數 = số lượng ÷ 整板書量 (vi_tri_kho_config), giống app Windows.
+ *  Trả null nếu file có 板位數; ngược lại { rows, est: số dòng ước tính được, noFull: số dòng chưa có 整板書量 (để 0) }. */
+export function estimatePallet(main, vitri) {
+  if (!main.length || main.some(r => r.pallet)) return null;
+  let est = 0, noFull = 0;
+  const rows = main.map(r => {
+    const full = vitri?.byMa?.[r.ma]?.full;
+    if (full > 0) { est++; return { ...r, pallet: r.qty / full }; }
+    noFull++; return r;
+  });
+  return { rows, est, noFull };
+}
+
 export function buildStats(rows) {
   const m = new Map();
   for (const r of rows) {

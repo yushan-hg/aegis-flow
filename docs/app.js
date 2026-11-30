@@ -35,14 +35,17 @@ const GAS = ['CO2F7', 'CO2F5', 'N2F13'];   // bình khí: cùng danh sách với
 function derive() {
   D = null;
   if (!S.data) return;
-  const { main, hsd } = S.data;
+  const { hsd } = S.data;
+  const pe = core.estimatePallet(S.data.main, vitriOr());   // file thiếu 板位數 → ước tính từ 整板書量
+  const main = pe ? pe.rows : S.data.main;
   const noHsd = core.excludeHsd(main, hsd);
   const rowsByXe = new Map();
   for (const r of noHsd) (rowsByXe.get(r.xe) ?? rowsByXe.set(r.xe, []).get(r.xe)).push(r);
   const stats = core.buildStats(noHsd);
   D = { main, hsd, noHsd, xeAll: [...new Set(main.map(r => r.xe))], xeList: [...rowsByXe.keys()].sort(), items: core.buildItems(noHsd),
         total: main.reduce((s, r) => s + r.qty, 0),              // số lượng tổng: mọi loại hàng (cả hàng HSD, Pchome) sau khi lọc file gốc
-        pick: stats.reduce((s, v) => s + v.nhatLe, 0) };        // tải lẻ = nhặt lẻ = tổng trừ phần đổi bản (板位數 ≥ 0.65)
+        pick: stats.reduce((s, v) => s + v.nhatLe, 0),
+        palletEst: pe && { est: pe.est, noFull: pe.noFull } };        // tải lẻ = nhặt lẻ = tổng trừ phần đổi bản (板位數 ≥ 0.65)
 }
 const vitriOr = () => S.vitri || { byMa: {}, byTen: {} };
 const ngayOf = () => S.data?.ngay;                  // yêu cầu đổi bản riêng trong ngày (sheet 'Đổi bản…' của file dữ liệu)
@@ -98,7 +101,8 @@ export function importBuffer(buf, name) {
     derive();
     const d = main.dropped;
     return T('imported_data', name, main.length, hsd.length) + (d.xe + d.khach + d.neg ? '\n' + T('dropped', d.xe, d.khach, d.neg) : '')
-      + (ngay.count ? '\n' + T('ngay_loaded', ngay.count, ngay.sheet) : '');
+      + (ngay.count ? '\n' + T('ngay_loaded', ngay.count, ngay.sheet) : '')
+      + (D?.palletEst ? '\n' + T('pallet_est', D.palletEst.est, D.palletEst.noFull) : '');
   }
   if (kind === 'vitri') {
     const v = core.parseVitri(core.sheetRows(XLSX, wb.Sheets[wb.SheetNames[0]]));
@@ -203,7 +207,8 @@ function vHome() {
       + (rows.some(r => r.today) ? note(T('swap_today_note')) : '');
   };
   const totals = `<div class="kpis big"><div><b>${nf(D.total)}</b><small>${esc(T('k_total'))}</small></div><div class="a"><b>${nf(D.pick)}</b><small>${esc(T('k_pick'))}</small></div></div>`;
-  return file + totals + heading(T('gas')) + gas + heading(T('no_deliver'), miss.length ? T('xe_n', miss.length) : '') + missBox
+  const pe = D.palletEst ? `<div class="alert">⚠ ${esc(T('pallet_est', D.palletEst.est, D.palletEst.noFull))}</div>` : '';
+  return file + pe + totals + heading(T('gas')) + gas + heading(T('no_deliver'), miss.length ? T('xe_n', miss.length) : '') + missBox
     + heading(T('swap'), rows.length ? `${rows.length} ${T('lines')}` : '');
 }
 
@@ -293,7 +298,7 @@ function vMore() {
     + heading(T('theme')) + seg('th', [['', T('theme_auto')], ['dark', T('theme_dark')], ['light', T('theme_light')]], S.theme)
     + heading(T('clear_all'))
     + `<button class="btn wide warn" data-a="clearAll">${esc(sureClear ? T('sure') : T('clear_all_btn'))}</button><div class="note">${esc(T('clear_all_sub'))}</div>`
-    + `<div class="cap">Aegis Flow Mobile · v22 · ${esc(T('offline'))}</div>`;
+    + `<div class="cap">Aegis Flow Mobile · v23 · ${esc(T('offline'))}</div>`;
 }
 
 // ── Sự kiện ─────────────────────────────────────────────────────────────────
@@ -315,14 +320,14 @@ document.addEventListener('click', e => {
     if (x.dataset.a === 'bundled') {
       if (S.vitri?.source === 'import') { S.vitri = null; store.del('vitri'); }
       if (S.doiBan?.source === 'import') { S.doiBan = null; store.del('doiban'); }
-      loadBundledConfig().then(() => { render(); toast(T('bundled_used')); });
+      loadBundledConfig().then(() => { derive(); render(); toast(T('bundled_used')); });
       return;
     }
     if (!sureClear) { sureClear = true; return render(); }
     sureClear = false;
     ['data', 'vitri', 'doiban', 'listxe', 'ticks'].forEach(store.del);
     Object.assign(S, { data: null, vitri: null, doiBan: null, listXe: [], ticks: {}, hsdXe: '', dataXe: '', q: '' });
-    derive(); render(); loadBundledConfig().then(() => render());
+    derive(); render(); loadBundledConfig().then(() => { derive(); render(); });
     return toast(T('cleared'));
   }
   if ((x = c('[data-tick]'))) {
@@ -354,4 +359,4 @@ window.AF = { importBuffer, render, S, core, loadBundledConfig, get D() { return
 applyTheme();
 derive();
 render();
-loadBundledConfig().then(changed => { if (changed) render(); });
+loadBundledConfig().then(changed => { if (changed) { derive(); render(); } });   // vị trí kho mới có thể đổi 板位數 ước tính
