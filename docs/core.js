@@ -478,7 +478,8 @@ export function buildStats(rows) {
   for (const r of rows) {
     const s = m.get(r.xe) ?? m.set(r.xe, { xe: r.xe, nguyen: 0, flip: 0, nhatLe: 0, flipPallets: 0 }).get(r.xe);
     s.nguyen += r.qty;
-    if (r.pallet >= PALLET_THRESHOLD) { s.flip += r.qty; s.flipPallets += r.pallet; }
+    // hàng bốc sẵn, không phải nhặt: dòng 板位數 ≥ 0.65 (đổi bản) và mọi hàng của Pchome十五庫
+    if (r.pallet >= PALLET_THRESHOLD || isPchome(r.khach)) { s.flip += r.qty; s.flipPallets += r.pallet; }
   }
   const list = [...m.values()];
   for (const s of list) s.nhatLe = s.nguyen - s.flip;
