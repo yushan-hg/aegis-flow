@@ -41,7 +41,7 @@ function derive() {
   const noHsd = core.excludeHsd(main, hsd);
   const rowsByXe = new Map();
   for (const r of noHsd) (rowsByXe.get(r.xe) ?? rowsByXe.set(r.xe, []).get(r.xe)).push(r);
-  const stats = core.buildStats(noHsd);
+  const stats = core.buildStats(noHsd, S.data.ngay);
   D = { main, hsd, noHsd, xeAll: [...new Set(main.map(r => r.xe))], xeList: [...rowsByXe.keys()].sort(), items: core.buildItems(noHsd),
         total: main.reduce((s, r) => s + r.qty, 0),              // số lượng tổng: mọi loại hàng (cả hàng HSD, Pchome) sau khi lọc file gốc
         pick: stats.reduce((s, v) => s + v.nhatLe, 0),
@@ -298,7 +298,7 @@ function vMore() {
     + heading(T('theme')) + seg('th', [['', T('theme_auto')], ['dark', T('theme_dark')], ['light', T('theme_light')]], S.theme)
     + heading(T('clear_all'))
     + `<button class="btn wide warn" data-a="clearAll">${esc(sureClear ? T('sure') : T('clear_all_btn'))}</button><div class="note">${esc(T('clear_all_sub'))}</div>`
-    + `<div class="cap">Aegis Flow Mobile · v25 · ${esc(T('offline'))}</div>`;
+    + `<div class="cap">Aegis Flow Mobile · v26 · ${esc(T('offline'))}</div>`;
 }
 
 // ── Sự kiện ─────────────────────────────────────────────────────────────────

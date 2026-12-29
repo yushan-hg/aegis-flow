@@ -2,6 +2,9 @@
 // Không đụng tới giao diện: chạy được cả trong trình duyệt lẫn Node (để kiểm thử).
 
 export const PALLET_THRESHOLD = 0.65;      // 板位數 từ mức này trở lên là hàng đổi bản
+export const MAIL_ORDER_MIN = 0.5;         // đơn có trong yêu cầu đổi bản của ngày: từ mức này (giống bot và app Windows)
+const inMail = (ngay, don) => !!ngay?.byDon?.[don];
+export const palletMin = (ngay, don) => (inMail(ngay, don) ? MAIL_ORDER_MIN : PALLET_THRESHOLD);
 export const PCHOME = 'Pchome十五庫';
 // Xe không giao hàng: bỏ mọi dòng có số xe chứa một trong các mã này (sheet Data lẫn sheet HSD)
 const EXCLUDE_XE = ['KEV-5601', 'CA99', '46T', '46TT'];
@@ -346,7 +349,7 @@ export function buildSwap(main, hsd, doiBan, ngay) {
   }
   const rows = [];
   for (const r of main) {
-    if (r.pallet < PALLET_THRESHOLD) continue;
+    if (r.pallet < palletMin(ngay, r.don)) continue;
     if (isPchome(r.khach)) continue;   // Pchome十五庫 chỉ xử lý ở tab PCHome
     const { text: swap, today } = resolveSwap(r, doiBan, ngay);
     if (swap === '######') continue;
@@ -486,13 +489,13 @@ export function estimatePallet(main, vitri) {
   return { rows, est, noFull };
 }
 
-export function buildStats(rows) {
+export function buildStats(rows, ngay) {
   const m = new Map();
   for (const r of rows) {
     const s = m.get(r.xe) ?? m.set(r.xe, { xe: r.xe, nguyen: 0, flip: 0, nhatLe: 0, flipPallets: 0 }).get(r.xe);
     s.nguyen += r.qty;
-    // hàng bốc sẵn, không phải nhặt: dòng 板位數 ≥ 0.65 (đổi bản) và mọi hàng của Pchome十五庫
-    if (r.pallet >= PALLET_THRESHOLD || isPchome(r.khach)) { s.flip += r.qty; s.flipPallets += r.pallet; }
+    // hàng bốc sẵn, không phải nhặt: dòng đạt palletMin (đổi bản) và mọi hàng của Pchome十五庫
+    if (r.pallet >= palletMin(ngay, r.don) || isPchome(r.khach)) { s.flip += r.qty; s.flipPallets += r.pallet; }
   }
   const list = [...m.values()];
   for (const s of list) s.nhatLe = s.nguyen - s.flip;
