@@ -45,7 +45,7 @@ function derive() {
   D = { main, hsd, noHsd, xeAll: [...new Set(main.map(r => r.xe))], xeList: [...rowsByXe.keys()].sort(), items: core.buildItems(noHsd),
         total: main.reduce((s, r) => s + r.qty, 0),              // số lượng tổng: mọi loại hàng (cả hàng HSD, Pchome) sau khi lọc file gốc
         pick: stats.reduce((s, v) => s + v.nhatLe, 0),
-        palletEst: pe && { est: pe.est, noFull: pe.noFull } };        // tải lẻ = nhặt lẻ = tổng trừ phần đổi bản (板位數 ≥ 0.65)
+        palletEst: pe && { est: pe.est, noFull: pe.noFull } };        // tải lẻ = nhặt lẻ = tổng trừ phần đổi bản (板位數 ≥ 0.4)
 }
 const vitriOr = () => S.vitri || { byMa: {}, byTen: {} };
 const ngayOf = () => S.data?.ngay;                  // yêu cầu đổi bản riêng trong ngày (sheet 'Đổi bản…' của file dữ liệu)
@@ -298,7 +298,7 @@ function vMore() {
     + heading(T('theme')) + seg('th', [['', T('theme_auto')], ['dark', T('theme_dark')], ['light', T('theme_light')]], S.theme)
     + heading(T('clear_all'))
     + `<button class="btn wide warn" data-a="clearAll">${esc(sureClear ? T('sure') : T('clear_all_btn'))}</button><div class="note">${esc(T('clear_all_sub'))}</div>`
-    + `<div class="cap">Aegis Flow Mobile · v26 · ${esc(T('offline'))}</div>`;
+    + `<div class="cap">Aegis Flow Mobile · v27 · ${esc(T('offline'))}</div>`;
 }
 
 // ── Sự kiện ─────────────────────────────────────────────────────────────────

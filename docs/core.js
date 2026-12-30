@@ -1,8 +1,8 @@
 // Logic đọc file + tính đổi bản, chuyển từ app Windows (DataManager, HsdProcessor, HsdLotParser, PchomeViewModel).
 // Không đụng tới giao diện: chạy được cả trong trình duyệt lẫn Node (để kiểm thử).
 
-export const PALLET_THRESHOLD = 0.65;      // 板位數 từ mức này trở lên là hàng đổi bản
-export const MAIL_ORDER_MIN = 0.5;         // đơn có trong yêu cầu đổi bản của ngày: từ mức này (giống bot và app Windows)
+export const PALLET_THRESHOLD = 0.4;       // 板位數 từ mức này trở lên là hàng đổi bản
+export const MAIL_ORDER_MIN = 0.4;         // đơn có trong yêu cầu đổi bản của ngày: từ mức này (giống bot và app Windows)
 const inMail = (ngay, don) => !!ngay?.byDon?.[don];
 export const palletMin = (ngay, don) => (inMail(ngay, don) ? MAIL_ORDER_MIN : PALLET_THRESHOLD);
 export const PCHOME = 'Pchome十五庫';
@@ -340,7 +340,7 @@ export function detectKind(XLSX, wb) {
 
 // ── Tab Đổi bản ─────────────────────────────────────────────────────────────
 
-/** Các dòng cần đổi bản (板位數 ≥ 0.65, khách có trong danh sách đổi bản), kèm HSD đối chiếu theo (xe, đơn, mã). */
+/** Các dòng cần đổi bản (板位數 ≥ 0.4, khách có trong danh sách đổi bản), kèm HSD đối chiếu theo (xe, đơn, mã). */
 export function buildSwap(main, hsd, doiBan, ngay) {
   const hmap = new Map();
   for (const h of hsd) {
